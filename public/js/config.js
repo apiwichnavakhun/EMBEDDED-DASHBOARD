@@ -1,11 +1,10 @@
 // ตั้งค่าหน้า Dashboard
-// เปลี่ยน dataSource เป็น 'api' เมื่อเซิร์ฟเวอร์มี endpoint ตาม README แล้ว
-// หรือทดลองผ่าน URL: ?source=api&api=https://your-server.example.com
+// ข้อมูลจริงจากเซิร์ฟเวอร์บน Render — ดูข้อมูลจำลองได้ด้วย ?source=mock
 const params = new URLSearchParams(location.search);
 
 export const CONFIG = {
-  dataSource: params.get('source') || 'mock', // 'mock' | 'api'
-  apiBase: params.get('api') || '',            // '' = โดเมนเดียวกับหน้าเว็บ
+  dataSource: params.get('source') || 'api',  // 'mock' | 'api'
+  apiBase: params.get('api') || 'https://embedded-dashboard.onrender.com',
   binId: params.get('bin') || 'bingo1',
   refreshMs: 30_000,                            // ตามรอบส่งข้อมูลของ ESP32
 };
