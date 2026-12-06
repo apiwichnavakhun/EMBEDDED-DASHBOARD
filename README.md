@@ -60,7 +60,7 @@ npx vercel --prod
 ## ใช้ข้อมูลจริงจากถัง BinGO
 
 ข้อมูลไหลแบบนี้: **Gateway ESP32 → เซิร์ฟเวอร์ (Render) → Postgres → Dashboard นี้**
-ดูวิธีตั้งเซิร์ฟเวอร์ที่ `smartbin_function1/server/README.md`
+ดูวิธีตั้งเซิร์ฟเวอร์ที่ [server/README.md](server/README.md)
 
 1. ทดลองก่อนแก้ไฟล์ด้วย URL `?source=api&api=https://<server>.onrender.com`
 2. ใช้ได้แล้วค่อยแก้ `public/js/config.js`:
