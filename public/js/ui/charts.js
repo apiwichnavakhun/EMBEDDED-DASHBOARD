@@ -96,7 +96,7 @@ function tooltipBase() {
 const statusColor = (type) => cssVar(`--st-${EVENT_META[type]?.status || 'offline'}`);
 
 /** กราฟระดับขยะ (%) + เส้นเกณฑ์ + จุดเหตุการณ์ */
-export function fillChart(canvas, { points, events, range, now }) {
+export function fillChart(canvas, { points, events, range, now, idx = 0 }) {
   setDefaults();
   const green = cssVar('--series-1');
   const min = now - (range === '30d' ? 30 : range === '7d' ? 7 : 1) * DAY;
@@ -104,7 +104,8 @@ export function fillChart(canvas, { points, events, range, now }) {
     data: {
       datasets: [
         {
-          type: 'line', label: 'ระดับขยะ', data: points.map((p) => ({ x: p.t, y: p.fill })),
+          type: 'line', label: 'ระดับขยะ', spanGaps: true,
+          data: points.filter((p) => p.fills?.[idx] != null).map((p) => ({ x: p.t, y: p.fills[idx] })),
           borderColor: green, backgroundColor: alpha(green, 0.14), fill: 'origin',
           borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: green,
           pointHoverBorderColor: cssVar('--card'), pointHoverBorderWidth: 2, tension: 0, order: 2,
@@ -149,33 +150,31 @@ export function fillChart(canvas, { points, events, range, now }) {
   });
 }
 
-/** กราฟน้ำหนักในถัง (กก.) */
-export function weightChart(canvas, { points, range, now }) {
+/** แท่ง: น้ำหนักขยะที่ทิ้ง (กก.) ต่อช่วงเวลา */
+export function weightChart(canvas, { buckets, range }) {
   setDefaults();
-  const c = cssVar('--series-1');
-  const min = now - (range === '30d' ? 30 : range === '7d' ? 7 : 1) * DAY;
-  const maxKg = Math.max(1, ...points.map((p) => p.weight_g / 1000));
+  const label = (t) => (range === '24h' ? fmtTime(t) : fmtDate(t));
   return new window.Chart(canvas, {
-    type: 'line',
-    data: { datasets: [{
-      label: 'น้ำหนัก', data: points.map((p) => ({ x: p.t, y: p.weight_g / 1000 })),
-      borderColor: c, backgroundColor: alpha(c, 0.12), fill: 'origin', borderWidth: 2,
-      pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: c,
-      pointHoverBorderColor: cssVar('--card'), pointHoverBorderWidth: 2, tension: 0,
-    }] },
+    type: 'bar',
+    data: {
+      labels: buckets.map((b) => label(b.t)),
+      datasets: [{ label: 'น้ำหนัก', data: buckets.map((b) => b.weight_g / 1000), backgroundColor: cssVar('--series-1'),
+        borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 28, categoryPercentage: 0.8 }],
+    },
     options: {
       responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
-      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      interaction: { mode: 'index', intersect: false },
       scales: {
-        x: timeAxis(range, min, now),
-        y: { min: 0, suggestedMax: Math.ceil(maxKg), border: { display: false }, grid: { color: cssVar('--grid') },
+        x: { grid: { display: false }, border: { color: cssVar('--ink'), width: 2 },
+          ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: range === '30d' ? 5 : 6 } },
+        y: { min: 0, border: { display: false }, grid: { color: cssVar('--grid') },
           ticks: { maxTicksLimit: 5, callback: (v) => `${v} กก.` } },
       },
       plugins: {
         legend: { display: false },
         tooltip: { ...tooltipBase(), callbacks: {
-          title: (it) => fmtDateTime(it[0].parsed.x),
-          label: (it) => `น้ำหนัก ${it.parsed.y.toFixed(1)} กก.`,
+          title: (it) => (range === '24h' ? `${fmtDate(buckets[it[0].dataIndex].t)} ${it[0].label}` : it[0].label),
+          label: (it) => `ทิ้งไป ${it.parsed.y.toFixed(2)} กก.`,
         } },
       },
     },

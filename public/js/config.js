@@ -6,7 +6,6 @@ const params = new URLSearchParams(location.search);
 export const CONFIG = {
   dataSource: params.get('source') || 'mock', // 'mock' | 'api'
   apiBase: params.get('api') || '',            // '' = โดเมนเดียวกับหน้าเว็บ
-  binId: params.get('bin') || 'bin1',
-  binName: 'ถังขยะ CEDT ชั้น 1',
+  binId: params.get('bin') || 'bingo1',
   refreshMs: 30_000,                            // ตามรอบส่งข้อมูลของ ESP32
 };

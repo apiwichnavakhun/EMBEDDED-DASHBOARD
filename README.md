@@ -41,13 +41,13 @@ cd dashboard && npm run dev
 **วิธี A: ผ่าน Git (แนะนำ)**
 1. push โปรเจกต์ขึ้น GitHub
 2. ที่ vercel.com → Add New → Project → เลือก repo
-3. ตั้ง **Root Directory = `smartbin_function1/dashboard`**
+3. **Root Directory ปล่อยว่าง** (repo นี้มีแค่โฟลเดอร์ dashboard อยู่ที่ราก)
 4. Framework Preset = **Other** และไม่ต้องใส่ Build Command (vercel.json ตั้ง Output Directory = `public` ไว้แล้ว)
 5. Deploy
 
 **วิธี B: ใช้ CLI**
 ```bash
-cd smartbin_function1/dashboard && npx vercel --prod
+npx vercel --prod
 ```
 ครั้งแรกจะถามให้ล็อกอินและตั้งชื่อโปรเจกต์ ให้ตอบตามค่าเริ่มต้นได้เลย
 
@@ -57,33 +57,31 @@ cd smartbin_function1/dashboard && npx vercel --prod
 - เบราว์เซอร์จะจำแบบที่เลือกไว้
 - แถวนี้จะซ่อนเองเมื่อเปลี่ยนเป็น API จริง
 
-## เปลี่ยนจาก mock เป็น API จริง (รอบหน้า)
+## ใช้ข้อมูลจริงจากถัง BinGO
 
-1. ให้เซิร์ฟเวอร์มี endpoint ตาม Data contract ด้านล่าง
-2. แก้ `dataSource: 'api'` ใน `public/js/config.js`
-   - ถ้า API อยู่คนละโดเมน ให้ใส่ `apiBase` และเปิด CORS ที่เซิร์ฟเวอร์
-   - ทดลองก่อนแก้ไฟล์ได้ด้วย URL `?source=api&api=https://<server>`
+ข้อมูลไหลแบบนี้: **Gateway ESP32 → เซิร์ฟเวอร์ (Render) → Postgres → Dashboard นี้**
+ดูวิธีตั้งเซิร์ฟเวอร์ที่ `smartbin_function1/server/README.md`
+
+1. ทดลองก่อนแก้ไฟล์ด้วย URL `?source=api&api=https://<server>.onrender.com`
+2. ใช้ได้แล้วค่อยแก้ `public/js/config.js`:
+   - `dataSource: 'api'`
+   - `apiBase: 'https://<server>.onrender.com'`
+3. เซิร์ฟเวอร์ต้องตั้ง `DASHBOARD_ORIGIN` เป็นโดเมน Vercel นี้ (CORS)
 
 ไม่ต้องแก้ไฟล์ UI เลย
 
-### Data contract
+### Data contract (เซิร์ฟเวอร์ส่งให้)
 
-เวลาเป็น unix ms หรือ unix seconds ก็ได้ (apiSource แปลงให้)
+เวลาเป็น unix ms หรือ seconds ก็ได้ (apiSource แปลงให้) · ถังมี 2 ช่อง (`compartments[0..1]`)
 
 | Endpoint | คืนค่า |
 |---|---|
-| `GET /api/bins/:id` | `{ bin_id, name, fill, weight_g, waste:{recycle, non_recycle}, devices:{camera, servo}, last_seen }` |
-| `GET /api/bins/:id/history?range=24h\|7d\|30d` | `[{ t, fill, weight_g, recycle, non_recycle }]` |
-| `GET /api/bins/:id/pickups` | `[{ t, before, weight_before_g? }]` ใหม่สุดก่อน |
-| `GET /api/bins/:id/events` | `[{ t, type:'near'\|'full'\|'emptied'\|'offline', fill, notified }]` ใหม่สุดก่อน |
-| `GET /api/bins/:id/devices` | `{ camera, servo, incidents:[{ device, state, t_start, t_end, message }] }` |
+| `GET /api/bins/:id` | `{ bin_id, name, last_seen, tray_g, dump_status, env:{temp_c,humidity,lux}, rssi, compartments:[{ index, name, sort_bin, fill, level, sensor_ok, distance_mm, weight_g, items, classes:{plastic:n,…}, last_emptied }], devices:{ camera, servo, sensor_node } }` |
+| `GET /api/bins/:id/history?range=24h\|7d\|30d` | `[{ t, fills:[ช่อง0, ช่อง1], weight_g, recycle, non_recycle }]` |
+| `GET /api/bins/:id/pickups` | `[{ t, compartment, before, weight_g, items }]` ใหม่สุดก่อน |
+| `GET /api/bins/:id/events` | `[{ t, type:'near'\|'full'\|'emptied'\|'offline'\|'online', compartment, fill, notified }]` ใหม่สุดก่อน |
+| `GET /api/bins/:id/items?limit=30` | `[{ t, class, confidence, compartment, weight_g, result }]` ใหม่สุดก่อน |
+| `GET /api/bins/:id/devices` | `{ camera, servo, sensor_node, incidents:[{ device, state, t_start, t_end, message }] }` |
 
-รายละเอียดเพิ่มเติม:
-- **history**
-  - 24h = ทุกจุดที่ ESP32 ส่งมา
-  - 7d = จุดละ 1 ชม. และ 30d = จุดละ 3 ชม.
-  - `fill` ของแต่ละจุดเป็นค่าสูงสุดในช่วงนั้น
-  - `recycle` / `non_recycle` คือจำนวนชิ้นที่ **เพิ่มขึ้น** ในช่วงนั้น
-- **device**
-  - รูปแบบ: `{ ok, last_seen, error, warning?, last_ok?, info? }`
-  - ถ้าไม่ได้ heartbeat เกิน 2 นาที หน้าเว็บจะแสดง "ไม่ตอบสนอง"
+- device: `{ state:'ok'|'warning'|'error', message, last_seen, last_ok, info }` — ถังออฟไลน์เกิน 5 นาที หน้าเว็บแสดง "ไม่ตอบสนอง"
+- history: 24h = ทุกจุด, 7d = รายชั่วโมง, 30d = ราย 3 ชม. (`fills` = ค่าสูงสุดในช่วง, recycle/non_recycle/weight_g = ที่เพิ่มขึ้นในช่วง)

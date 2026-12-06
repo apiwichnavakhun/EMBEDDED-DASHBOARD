@@ -4,6 +4,7 @@
 // ESP32 ส่งเวลาเป็นวินาที (unix) — แปลงเป็น ms ถ้าค่าน้อยกว่า 1e12
 const ms = (t) => (t == null ? t : t < 1e12 ? t * 1000 : t);
 const fixDevice = (d) => d && { ...d, last_seen: ms(d.last_seen), last_ok: ms(d.last_ok) };
+const fixDevices = (o = {}) => Object.fromEntries(Object.entries(o).map(([k, d]) => [k, fixDevice(d)]));
 
 export function createApiSource({ apiBase, binId }) {
   const url = (p) => `${apiBase}/api/bins/${encodeURIComponent(binId)}${p}`;
@@ -21,7 +22,8 @@ export function createApiSource({ apiBase, binId }) {
       return {
         ...b,
         last_seen: ms(b.last_seen),
-        devices: { camera: fixDevice(b.devices?.camera), servo: fixDevice(b.devices?.servo) },
+        compartments: (b.compartments || []).map((c) => ({ ...c, last_emptied: ms(c.last_emptied) })),
+        devices: fixDevices(b.devices),
       };
     },
     async getHistory(range) {
@@ -33,12 +35,14 @@ export function createApiSource({ apiBase, binId }) {
     async getEvents() {
       return (await get('/events')).map((e) => ({ ...e, t: ms(e.t) }));
     },
+    async getItems(limit = 30) {
+      return (await get(`/items?limit=${limit}`)).map((x) => ({ ...x, t: ms(x.t) }));
+    },
     async getDevices() {
-      const d = await get('/devices');
+      const { incidents, ...d } = await get('/devices');
       return {
-        camera: fixDevice(d.camera),
-        servo: fixDevice(d.servo),
-        incidents: (d.incidents || []).map((x) => ({ ...x, t_start: ms(x.t_start), t_end: ms(x.t_end) })),
+        ...fixDevices(d),
+        incidents: (incidents || []).map((x) => ({ ...x, t_start: ms(x.t_start), t_end: ms(x.t_end) })),
       };
     },
   };
