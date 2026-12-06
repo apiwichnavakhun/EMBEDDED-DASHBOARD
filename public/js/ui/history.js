@@ -112,13 +112,14 @@ export function mountHistory(el, repo, { onBack }) {
       </section>
 
       <section class="card">
-        <h2 class="card-h">เหตุการณ์ล่าสุด <small class="muted">ที่แจ้งเตือนไป LINE</small></h2>
+        <h2 class="card-h">เหตุการณ์ล่าสุด <small class="muted">แจ้งเตือนและเรื่องที่ผู้ใช้แจ้งผ่าน LINE</small></h2>
         ${allEvents.length ? `<ul class="rows">${allEvents.slice(0, 10).map((e) => `
           <li class="row">
             <span class="dia st-bg-${EVENT_META[e.type]?.status || 'offline'}" aria-hidden="true"></span>
-            <div class="row-main"><b>${compName(e.compartment)} ${EVENT_META[e.type]?.label || esc(e.type)}${e.fill != null ? ` <span class="muted">(${Math.round(e.fill)}%)</span>` : ''}</b>
-              <small>${fmtDateTime(e.t)} น. · ${ago(now - e.t)}</small></div>
-            <span class="pill ${e.notified ? 'pill-line' : 'pill-muted'}">${e.notified ? 'ส่ง LINE แล้ว' : 'ไม่ได้ส่ง'}</span>
+            <div class="row-main"><b>${e.type === 'report' ? '' : `${compName(e.compartment)} `}${EVENT_META[e.type]?.label || esc(e.type)}${e.fill != null ? ` <span class="muted">(${Math.round(e.fill)}%)</span>` : ''}</b>
+              <small>${e.message ? `“${esc(e.message)}”<br>` : ''}${fmtDateTime(e.t)} น. · ${ago(now - e.t)}</small></div>
+            ${e.type === 'report' ? '<span class="pill pill-line">แจ้งผ่าน LINE</span>'
+              : `<span class="pill ${e.notified ? 'pill-line' : 'pill-muted'}">${e.notified ? 'ส่ง LINE แล้ว' : 'ไม่ได้ส่ง'}</span>`}
           </li>`).join('')}</ul>` : '<p class="muted">ยังไม่มีเหตุการณ์</p>'}
       </section>
 

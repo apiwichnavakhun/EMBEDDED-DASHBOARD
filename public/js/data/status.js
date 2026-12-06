@@ -105,4 +105,5 @@ export const EVENT_META = {
   emptied: { label: 'เทแล้ว',    status: 'emptied' },
   offline: { label: 'ออฟไลน์',   status: 'offline' },
   online:  { label: 'กลับมาออนไลน์', status: 'ok' },
+  report:  { label: 'ผู้ใช้แจ้งปัญหา', status: 'near' },
 };

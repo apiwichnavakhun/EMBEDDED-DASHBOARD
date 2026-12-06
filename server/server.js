@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { statusMessage, alertMessage } from './flex.js';
+import { statusMessage, alertMessage, historyMessage, reportMenuMessage, reportThanksMessage, REPORT_TYPES } from './flex.js';
 import { createStore } from './store.js';
 import { createBinService } from './binService.js';
 import { BINS } from './config.js';
@@ -16,6 +16,10 @@ const DEVICE_KEY = env.DEVICE_KEY || '';
 const PUBLIC_URL = (env.PUBLIC_URL || '').replace(/\/$/, '');
 // โดเมนของ Dashboard ที่อนุญาตให้อ่าน API (คั่นด้วย , ได้) เช่น https://embedded-dashboard.vercel.app
 const ALLOWED_ORIGINS = (env.DASHBOARD_ORIGIN || '*').split(',').map((s) => s.trim().replace(/\/$/, ''));
+// ลิงก์ Dashboard ในข้อความ LINE (ไม่ตั้ง = ใช้โดเมนแรกของ DASHBOARD_ORIGIN)
+const DASHBOARD_URL = (env.DASHBOARD_URL || ALLOWED_ORIGINS.find((o) => o.startsWith('http')) || '').replace(/\/$/, '');
+// ถังที่ผู้ใช้ LINE ถามถึง (ตอนนี้มีถังเดียว)
+const LINE_BIN = env.LINE_BIN_ID || Object.keys(BINS)[0] || 'bingo1';
 
 // ---------- LINE ----------
 async function line(pathname, body) {
@@ -97,17 +101,39 @@ app.post('/webhook', express.raw({ type: '*/*' }), async (req, res) => {
   const { events = [] } = JSON.parse(req.body.toString('utf8'));
   for (const ev of events) {
     try {
+      const text = ev.type === 'message' && ev.message.type === 'text' ? ev.message.text.trim() : '';
       if (ev.type === 'follow') {
         await reply(ev.replyToken, [
-          { type: 'text', text: 'สวัสดีครับ 🗑️ ผมคือน้อง SmartBin\nจะแจ้งเตือนเมื่อถังใกล้เต็ม เต็ม และว่างแล้ว\nกดเมนู "สถานะถัง" เพื่อดูระดับขยะได้ทุกเมื่อครับ' },
+          { type: 'text', text: 'สวัสดีครับ 🗑️ ผมคือน้อง BinGO\nจะแจ้งเตือนเมื่อช่องขยะใกล้เต็ม เต็ม และเทแล้ว\n\nพิมพ์ได้เลย:\n• สถานะถัง\n• ประวัติการเก็บ\n• แจ้งปัญหา' },
           statusMessage(bins.lineStatus(), PUBLIC_URL),
         ]);
-      } else if (ev.type === 'message' && ev.message.type === 'text' && /สถานะ|status|เต็มไหม/i.test(ev.message.text)) {
+      } else if (ev.type === 'postback' && ev.postback?.data?.startsWith('report=')) {
+        const r = REPORT_TYPES[ev.postback.data.slice(7)];
+        if (r) await reply(ev.replyToken, [reportThanksMessage(await saveReport(ev, r.label))]);
+      } else if (/^แจ้งปัญหา\s*[:：]\s*\S/.test(text)) {
+        const detail = text.replace(/^แจ้งปัญหา\s*[:：]\s*/, '');
+        await reply(ev.replyToken, [reportThanksMessage(await saveReport(ev, detail))]);
+      } else if (/แจ้งปัญหา|แจ้งเสีย|report/i.test(text)) {
+        await reply(ev.replyToken, [reportMenuMessage(bins.getBin(LINE_BIN).name, bins.getBin(LINE_BIN).devices)]);
+      } else if (/ประวัติ|history/i.test(text)) {
+        await reply(ev.replyToken, [historyMessage(await bins.lineHistory(LINE_BIN), DASHBOARD_URL)]);
+      } else if (/สถานะ|status|เต็มไหม/i.test(text)) {
         await reply(ev.replyToken, [statusMessage(bins.lineStatus(), PUBLIC_URL)]);
       }
     } catch (e) { console.error(e); }
   }
 });
+
+// กันกดแจ้งซ้ำรัวๆ: คนเดิม เรื่องเดิม ภายใน 10 นาที บันทึกครั้งเดียว
+const recentReports = new Map();
+async function saveReport(ev, text) {
+  const key = `${ev.source?.userId || '?'}|${text}`;
+  const now = Date.now();
+  for (const [k, t] of recentReports) if (now - t > 10 * 60e3) recentReports.delete(k);
+  if (recentReports.has(key)) return text;
+  recentReports.set(key, now);
+  return bins.addReport(LINE_BIN, text, now);
+}
 
 app.get('/', (_req, res) => res.send('CEDT SmartBin is running'));
 const port = Number(env.PORT || 3000);

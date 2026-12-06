@@ -1,6 +1,7 @@
 // ตรรกะหลักของถัง BinGO: รับข้อมูลจาก gateway → คำนวณ % / สถานะ / เหตุการณ์ → บันทึก → ส่งให้ Dashboard
 import { CFG, step, levelOf, fillFromDistance, median3 } from './logic.js';
 import { binConfig, isRecyclable } from './config.js';
+import { compKind } from './flex.js';
 
 const DAY = 864e5;
 const BKK = 7 * 3600e3;
@@ -132,7 +133,8 @@ export function createBinService({ store, notify = async () => false, log = cons
         const comp = s.compartments[ev.i];
         let notified = false;
         try {
-          notified = await notify(ev.type, { name: compartmentLabel(cfg, ev.i), fill: comp.fill, level: comp.level, updatedAt: now });
+          notified = await notify(ev.type, { name: compartmentLabel(cfg, ev.i), binName: cfg.name, kind: compKind(cfg.compartments[ev.i]),
+            fill: comp.fill, level: comp.level, updatedAt: now });
         } catch (e) { log.error('notify', e.message); }
         await store.insertEvent({ bin_id: id, t: now, type: ev.type, compartment: ev.i, fill: ev.fill, notified });
       }
@@ -188,10 +190,33 @@ export function createBinService({ store, notify = async () => false, log = cons
       for (const [id, s] of Object.entries(states)) {
         const cfg = binConfig(id);
         s.compartments.forEach((c, i) => {
-          if (i < cfg.compartments.length) out.push({ name: compartmentLabel(cfg, i), fill: c.fill, level: c.level, updatedAt: s.lastSeen });
+          if (i < cfg.compartments.length) out.push({ name: compartmentLabel(cfg, i), binName: cfg.name, kind: compKind(cfg.compartments[i]),
+            fill: c.fill, level: c.level, updatedAt: s.lastSeen });
         });
       }
       return out;
+    },
+
+    /** ข้อมูลสำหรับข้อความ "ประวัติการเก็บ" ใน LINE */
+    async lineHistory(id) {
+      const { s, cfg } = ensure(id);
+      const pickups = await store.pickups(id, Date.now() - 30 * DAY);
+      return {
+        binName: cfg.name,
+        compartments: cfg.compartments.map((cc, i) => ({
+          name: cc.name, kind: compKind(cc),
+          count: pickups.filter((p) => p.compartment === i).length,
+          lastEmptied: s.compartments[i]?.lastEmptied || null,
+        })),
+        pickups,
+      };
+    },
+
+    /** ผู้ใช้แจ้งปัญหาผ่าน LINE → บันทึกเป็นเหตุการณ์ type 'report' (แสดงใน Dashboard) */
+    async addReport(id, message, now = Date.now()) {
+      const text = String(message).replace(/\s+/g, ' ').trim().slice(0, 200);
+      await store.insertEvent({ bin_id: id, t: now, type: 'report', compartment: null, fill: null, notified: false, message: text });
+      return text;
     },
 
     hasBin: (id) => !!states[id],
